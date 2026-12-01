@@ -349,6 +349,12 @@ static void InterruptionBegin(SDL_AudioDevice *device)
 
 static void InterruptionEnd(SDL_AudioDevice *device)
 {
+    // Hinoki: never restart audio while the app is off screen. Another app ending its interruption
+    // (a video finishing, a call) restarted this queue in the background, which took the audio back
+    // from the app on screen and stopped its videos. applicationBecameActive resumes it on return.
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+        return;
+    }
     if (device != NULL && device->hidden != NULL && device->hidden->audioQueue != NULL && device->hidden->interrupted && AudioQueueStart(device->hidden->audioQueue, NULL) == AVAudioSessionErrorCodeNone) {
         device->hidden->interrupted = false;
     }
@@ -467,6 +473,8 @@ static bool UpdateAudioSession(SDL_AudioDevice *device, bool open, bool allow_pl
             category == AVAudioSessionCategoryPlayAndRecord) {
             options |= AVAudioSessionCategoryOptionDuckOthers;
         }
+        // Hinoki: no DuckOthers. An emulator's audio session must never turn other apps down (or keep
+        // them turned down when it is left running in the background); it only mixes with them.
 
         if (![session.category isEqualToString:category] || session.categoryOptions != options) {
             // Stop the current session so we don't interrupt other application audio
